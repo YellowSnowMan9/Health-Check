@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HealthCheck - Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <nav class="navbar">
+            <div class="nav-content">
+                <a href="index.html" class="nav-logo">HealthCheck</a>
+                <div class="nav-right">
+                    <span class="user-greeting">👋 <span id="userName">User</span></span>
+                    <button class="btn btn-small btn-outline" onclick="logout()">Logout</button>
+                </div>
+            </div>
+        </nav>
+
+        <main class="main-content">
+            <!-- Quick Stats -->
+            <section class="stats-section">
+                <div class="stat-card">
+                    <div class="stat-label">Latest BMI</div>
+                    <div class="stat-value" id="latestBmi">—</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Records</div>
+                    <div class="stat-value" id="recordCount">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Status</div>
+                    <div class="stat-value" id="statusBadge">—</div>
+                </div>
+            </section>
+
+            <div class="tools-grid">
+                <!-- BMI Calculator Card -->
+                <section class="tool-card">
+                    <div class="card-header">
+                        <h2>📊 BMI Calculator</h2>
+                        <p class="card-subtitle">Calculate and track your BMI</p>
+                    </div>
+
+                    <form class="calculator-form" id="bmiForm">
+                        <div class="form-group">
+                            <label for="dashBmiHeight">Height (cm)</label>
+                            <input type="number" id="dashBmiHeight" placeholder="170" min="50" max="300" step="1" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dashBmiWeight">Weight (kg)</label>
+                            <input type="number" id="dashBmiWeight" placeholder="70" min="20" max="500" step="0.1" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full">Calculate & Save</button>
+                    </form>
+
+                    <div id="dashBmiResult" class="result-box hidden">
+                        <div class="result-value">
+                            <span class="bmi-number" id="dashBmiValue">0</span>
+                            <span class="bmi-unit">kg/m²</span>
+                        </div>
+                        <div id="dashBmiCategory" class="bmi-category"></div>
+                        <div id="dashBmiSuggestions" class="suggestions-box"></div>
+                    </div>
+                </section>
+
+                <!-- Ideal Weight Suggestion Card -->
+                <section class="tool-card">
+                    <div class="card-header">
+                        <h2>⚖️ Ideal Weight</h2>
+                        <p class="card-subtitle">Find your healthy weight range</p>
+                    </div>
+
+                    <form class="calculator-form" id="idealWeightForm">
+                        <div class="form-group">
+                            <label for="dashIdealAge">Age (years)</label>
+                            <input type="number" id="dashIdealAge" placeholder="30" min="18" max="120" step="1" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dashIdealHeight">Height (cm)</label>
+                            <input type="number" id="dashIdealHeight" placeholder="170" min="50" max="300" step="1" required>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full">Get Recommendation</button>
+                    </form>
+
+                    <div id="dashIdealWeightResult" class="result-box hidden">
+                        <div class="weight-range">
+                            <div class="range-item">
+                                <span class="range-label">Minimum</span>
+                                <span class="range-value" id="dashMinWeight">0</span>
+                                <span class="range-unit">kg</span>
+                            </div>
+                            <div class="range-divider">—</div>
+                            <div class="range-item">
+                                <span class="range-label">Maximum</span>
+                                <span class="range-value" id="dashMaxWeight">0</span>
+                                <span class="range-unit">kg</span>
+                            </div>
+                        </div>
+                        <div id="dashIdealWeightInfo" class="suggestions-box"></div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- BMI History -->
+            <section class="history-section">
+                <div class="history-header">
+                    <h2>📈 BMI History</h2>
+                    <button class="btn btn-small btn-outline" onclick="clearHistory()" id="clearBtn" style="display: none;">Clear History</button>
+                </div>
+                
+                <div id="historyContent" class="history-content">
+                    <p class="empty-state">No BMI records yet. Calculate your first BMI above!</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // Check if user is logged in
+        if (!localStorage.getItem('currentUser')) {
+            window.location.href = 'login.html';
+        }
+
+        const currentUser = localStorage.getItem('currentUser');
+        const users = JSON.parse(localStorage.getItem('users')) || {};
+        const userData = users[currentUser];
+
+        // Display user name
+        document.getElementById('userName').textContent = userData.name;
+
+        // Load and display history
+        function loadHistory() {
+            const history = userData.bmiHistory || [];
+            const historyContent = document.getElementById('historyContent');
+            const clearBtn = document.getElementById('clearBtn');
+            const recordCount = document.getElementById('recordCount');
+
+            recordCount.textContent = history.length;
+
+            if (history.length === 0) {
+                historyContent.innerHTML = '<p class="empty-state">No BMI records yet. Calculate your first BMI above!</p>';
+                clearBtn.style.display = 'none';
+            } else {
+                clearBtn.style.display = 'inline-block';
+                historyContent.innerHTML = `
+                    <div class="history-table">
+                        <div class="history-header-row">
+                            <div class="history-col">Date</div>
+                            <div class="history-col">BMI</div>
+                            <div class="history-col">Weight</div>
+                            <div class="history-col">Status</div>
+                            <div class="history-col">Action</div>
+                        </div>
+                        ${history.slice().reverse().map((entry, idx) => `
+                            <div class="history-row">
+                                <div class="history-col">${new Date(entry.date).toLocaleDateString()}</div>
+                                <div class="history-col">${entry.bmi}</div>
+                                <div class="history-col">${entry.weight} kg</div>
+                                <div class="history-col">
+                                    <span class="category-badge category-${entry.category}">
+                                        ${entry.categoryLabel}
+                                    </span>
+                                </div>
+                                <div class="history-col">
+                                    <button class="btn-delete" onclick="deleteHistoryEntry(${history.length - idx - 1})">🗑️</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+
+                // Update latest BMI
+                const latest = history[history.length - 1];
+                document.getElementById('latestBmi').textContent = latest.bmi;
+                document.getElementById('statusBadge').innerHTML = `<span class="category-badge category-${latest.category}">${latest.categoryLabel}</span>`;
+            }
+        }
+
+        loadHistory();
+
+        // BMI Calculator
+        document.getElementById('bmiForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const height = parseFloat(document.getElementById('dashBmiHeight').value) / 100;
+            const weight = parseFloat(document.getElementById('dashBmiWeight').value);
+
+            if (height && weight) {
+                const bmi = (weight / (height * height)).toFixed(1);
+                const category = getBmiCategory(bmi);
+                const suggestions = getBmiSuggestions(category);
+
+                document.getElementById('dashBmiValue').textContent = bmi;
+                document.getElementById('dashBmiCategory').innerHTML = `
+                    <div class="category-badge category-${category.class}">
+                        ${category.label}
+                    </div>
+                `;
+                document.getElementById('dashBmiSuggestions').innerHTML = suggestions;
+                document.getElementById('dashBmiResult').classList.remove('hidden');
+
+                // Save to history
+                const newEntry = {
+                    bmi: bmi,
+                    weight: weight,
+                    height: height * 100,
+                    category: category.class,
+                    categoryLabel: category.label,
+                    date: new Date().toISOString()
+                };
+
+                if (!userData.bmiHistory) userData.bmiHistory = [];
+                userData.bmiHistory.push(newEntry);
+                users[currentUser] = userData;
+                localStorage.setItem('users', JSON.stringify(users));
+
+                loadHistory();
+            }
+        });
+
+        // Ideal Weight Calculator
+        document.getElementById('idealWeightForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const age = parseInt(document.getElementById('dashIdealAge').value);
+            const height = parseFloat(document.getElementById('dashIdealHeight').value) / 100;
+
+            if (age && height) {
+                const bmiMin = 18.5;
+                const bmiMax = 24.9;
+                const minWeight = (bmiMin * height * height).toFixed(1);
+                const maxWeight = (bmiMax * height * height).toFixed(1);
+
+                document.getElementById('dashMinWeight').textContent = minWeight;
+                document.getElementById('dashMaxWeight').textContent = maxWeight;
+                document.getElementById('dashIdealWeightInfo').innerHTML = `
+                    <div class="info-box">
+                        <p>Based on your age and height, a healthy weight range is between <strong>${minWeight} kg</strong> and <strong>${maxWeight} kg</strong>.</p>
+                        <p>This range is calculated using the standard BMI formula (18.5 - 24.9 kg/m²).</p>
+                        <p>💡 <em>Consult a healthcare provider for personalized advice.</em></p>
+                    </div>
+                `;
+                document.getElementById('dashIdealWeightResult').classList.remove('hidden');
+            }
+        });
+
+        function getBmiCategory(bmi) {
+            if (bmi < 18.5) return { label: 'Underweight', class: 'underweight' };
+            if (bmi < 25) return { label: 'Normal Weight', class: 'normal' };
+            if (bmi < 30) return { label: 'Overweight', class: 'overweight' };
+            return { label: 'Obese', class: 'obese' };
+        }
+
+        function getBmiSuggestions(category) {
+            const suggestions = {
+                underweight: {
+                    icon: '🍎',
+                    tips: [
+                        'Increase calorie intake with nutrient-dense foods',
+                        'Include healthy fats, proteins, and carbohydrates',
+                        'Consider consulting a dietitian'
+                    ]
+                },
+                normal: {
+                    icon: '✨',
+                    tips: [
+                        'Maintain your current healthy lifestyle',
+                        'Continue regular physical activity',
+                        'Keep a balanced diet'
+                    ]
+                },
+                overweight: {
+                    icon: '🚶',
+                    tips: [
+                        'Increase physical activity gradually',
+                        'Focus on portion control',
+                        'Add more vegetables to your meals'
+                    ]
+                },
+                obese: {
+                    icon: '💪',
+                    tips: [
+                        'Consult a healthcare provider',
+                        'Create a gradual weight loss plan',
+                        'Start with sustainable lifestyle changes'
+                    ]
+                }
+            };
+
+            const data = suggestions[category.class];
+            return `
+                <div class="health-tips">
+                    <h3>${data.icon} Health Suggestions</h3>
+                    <ul class="tips-list">
+                        ${data.tips.map(tip => `<li>${tip}</li>`).join('')}
+                    </ul>
+                </div>
+            `;
+        }
+
+        function deleteHistoryEntry(index) {
+            if (confirm('Delete this entry?')) {
+                userData.bmiHistory.splice(index, 1);
+                users[currentUser] = userData;
+                localStorage.setItem('users', JSON.stringify(users));
+                loadHistory();
+            }
+        }
+
+        function clearHistory() {
+            if (confirm('Clear all BMI records? This cannot be undone.')) {
+                userData.bmiHistory = [];
+                users[currentUser] = userData;
+                localStorage.setItem('users', JSON.stringify(users));
+                loadHistory();
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('currentUser');
+            window.location.href = 'index.html';
+        }
+    </script>
+</body>
+</html>
